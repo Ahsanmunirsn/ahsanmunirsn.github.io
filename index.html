@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ahsan Munir — XR &amp; AI Researcher</title>
+<meta name="description" content="Ahsan Munir is an XR and AI researcher at Siemens Healthineers, building mixed-reality digital twins of medical imaging devices, deep learning for medical image segmentation, and visualization validated with clinicians.">
+<meta name="author" content="Ahsan Munir">
+<meta name="theme-color" content="#060a14">
+<meta property="og:type" content="profile">
+<meta property="og:title" content="Ahsan Munir — XR &amp; AI Researcher">
+<meta property="og:description" content="Mixed-reality digital twins, medical image segmentation and clinically validated visualization for medical imaging.">
+<meta property="og:locale" content="en_US">
+
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Sora:wght@300;400;600;700&amp;display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<!-- must precede every module load (incl. modulepreload) or browsers ignore it -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+<link rel="modulepreload" href="assets/js/stage.js">
+<link rel="preload" href="assets/models/avatar.glb" as="fetch" type="model/gltf-binary" crossorigin>
+<script>
+  // mark JS early so the no-JS layout never flashes; the boot log runs once per session
+  document.documentElement.classList.add('js');
+  try { if (sessionStorage.getItem('am-booted')) document.documentElement.classList.add('booted'); } catch (e) {}
+</script>
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<!-- ============================== loading screen ============================== -->
+<div class="boot" id="boot" aria-hidden="true">
+  <div class="boot-inner">
+    <p class="boot-brand">Loading</p>
+    <div class="boot-bar"><i id="bootBar"></i></div>
+  </div>
+</div>
+
+<!-- the 3D stage sits behind everything; sections that show him are transparent -->
+<canvas class="stage" id="stage" aria-hidden="true"></canvas>
+<div class="stage-vignette" aria-hidden="true"></div>
+
+<!-- poster artwork for the projects, drawn once and reused by the posters and the reel -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="g-cs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#065a57"/><stop offset="1" stop-color="#021312"/></linearGradient>
+    <linearGradient id="g-cw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d1238"/><stop offset="1" stop-color="#14030b"/></linearGradient>
+    <linearGradient id="g-ia" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a3d06"/><stop offset="1" stop-color="#160a02"/></linearGradient>
+    <linearGradient id="g-st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b2185"/><stop offset="1" stop-color="#0a0619"/></linearGradient>
+    <linearGradient id="g-va" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b4f63"/><stop offset="1" stop-color="#02121a"/></linearGradient>
+    <linearGradient id="g-hh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b1424"/><stop offset="1" stop-color="#14040a"/></linearGradient>
+    <radialGradient id="g-glow"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+
+  <!-- ClinicalSim XR: the lower spine seen from behind, as in an anatomy atlas: five lumbar
+       vertebrae with their side wings, above the broad sacrum with its sacral openings and a
+       hint of the coccyx. One vertebra is selected and its two pedicle screws are planned;
+       a data panel, a headset and a vitals panel show it is reviewed in XR -->
+  <symbol id="art-cs" viewBox="0 0 200 300">
+    <rect width="200" height="300" fill="url(#g-cs)"/>
+    <circle cx="100" cy="130" r="96" fill="url(#g-glow)"/>
+    <g fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M100 139C80 137 56 141 44 151C38 157 38 166 43 174C50 184 62 190 70 198C78 208 88 222 93 231L107 231C112 222 122 208 130 198C138 190 150 184 157 174C162 166 162 157 156 151C144 141 120 137 100 139Z"/>
+      <rect x="95" y="232" width="10" height="7" rx="3.5"/><rect x="96.5" y="240" width="7" height="6" rx="3"/>
+    </g>
+    <g fill="#031f1d" stroke="#6ff2dc" stroke-width="1" opacity=".95"><ellipse cx="78" cy="160" rx="3.2" ry="3.6"/><ellipse cx="122" cy="160" rx="3.2" ry="3.6"/><ellipse cx="81" cy="172" rx="3.2" ry="3.6"/><ellipse cx="119" cy="172" rx="3.2" ry="3.6"/><ellipse cx="84" cy="184" rx="3.2" ry="3.6"/><ellipse cx="116" cy="184" rx="3.2" ry="3.6"/><ellipse cx="87" cy="196" rx="3.2" ry="3.6"/><ellipse cx="113" cy="196" rx="3.2" ry="3.6"/></g>
+    <g fill="#136a63" stroke="#6ff2dc" stroke-width=".9" opacity=".95"><rect x="98" y="156" width="4" height="7" rx="2"/><rect x="98" y="170" width="4" height="7" rx="2"/><rect x="98" y="184" width="4" height="7" rx="2"/><rect x="98" y="198" width="4" height="7" rx="2"/></g>
+    <g stroke-linejoin="round">
+      <path d="M87 38C81 37 74 34 69 36C67 39 70 42 77 43L87 45Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M113 38C119 37 126 34 131 36C133 39 130 42 123 43L113 45Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="84" y="32" width="32" height="19" rx="6" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.3"/>
+      <circle cx="89" cy="33.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/><circle cx="111" cy="33.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/>
+      <rect x="96" y="33" width="8" height="17" rx="4" fill="#136a63" stroke="#6ff2dc" stroke-width="1"/>
+      <path d="M87 59C79 58 72 55 67 57C65 60 68 63 75 64L87 66Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M113 59C121 58 128 55 133 57C135 60 132 63 125 64L113 66Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="84" y="53" width="32" height="19" rx="6" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.3"/>
+      <circle cx="89" cy="54.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/><circle cx="111" cy="54.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/>
+      <rect x="96" y="54" width="8" height="17" rx="4" fill="#136a63" stroke="#6ff2dc" stroke-width="1"/>
+      <path d="M87 80C76 79 69 76 64 78C62 81 65 84 72 85L87 87Z" fill="#ffc861" stroke="#fff3d4" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M113 80C124 79 131 76 136 78C138 81 135 84 128 85L113 87Z" fill="#ffc861" stroke="#fff3d4" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="84" y="74" width="32" height="19" rx="6" fill="#ffc861" stroke="#fff3d4" stroke-width="1.3"/>
+      <circle cx="89" cy="75.5" r="3.4" fill="#ffc861" stroke="#fff3d4" stroke-width="1"/><circle cx="111" cy="75.5" r="3.4" fill="#ffc861" stroke="#fff3d4" stroke-width="1"/>
+      <rect x="96" y="75" width="8" height="17" rx="4" fill="#ffe3a6" stroke="#fff3d4" stroke-width="1"/>
+      <path d="M87 101C74 100 67 97 62 99C60 102 63 105 70 106L87 108Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M113 101C126 100 133 97 138 99C140 102 137 105 130 106L113 108Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="84" y="95" width="32" height="19" rx="6" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.3"/>
+      <circle cx="89" cy="96.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/><circle cx="111" cy="96.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/>
+      <rect x="96" y="96" width="8" height="17" rx="4" fill="#136a63" stroke="#6ff2dc" stroke-width="1"/>
+      <path d="M87 122C71 121 64 118 59 120C57 123 60 126 67 127L87 129Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M113 122C129 121 136 118 141 120C143 123 140 126 133 127L113 129Z" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="84" y="116" width="32" height="19" rx="6" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1.3"/>
+      <circle cx="89" cy="117.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/><circle cx="111" cy="117.5" r="3.4" fill="#0d4a45" stroke="#6ff2dc" stroke-width="1"/>
+      <rect x="96" y="117" width="8" height="17" rx="4" fill="#136a63" stroke="#6ff2dc" stroke-width="1"/>
+    </g>
+    <path d="M12 84h48" stroke="#ffc861" stroke-width=".9" stroke-dasharray="3 3" opacity=".75"/>
+    <g stroke-linecap="round">
+      <path d="M87 79l-4 24M113 79l4 24" stroke="#ffc861" stroke-width="1" stroke-dasharray="2 3" opacity=".8"/>
+      <path d="M88 81l-3 10M112 81l3 10" stroke="#03221f" stroke-width="4.2"/>
+      <path d="M88 81l-3 10M112 81l3 10" stroke="#fff3d4" stroke-width="1.5" stroke-dasharray="1.5 2.6"/>
+    </g>
+    <g fill="#fff3d4" stroke="#ffc861" stroke-width="1"><circle cx="87.6" cy="80.4" r="3.4"/><circle cx="112.4" cy="80.4" r="3.4"/></g>
+    <path d="M136 82h8" stroke="#ffc861" stroke-width="1.2" fill="none"/>
+    <rect x="150" y="66" width="42" height="34" rx="4" fill="#031b1a" stroke="#ffc861" stroke-width="1"/>
+    <path d="M156 76h20M156 83h28M156 90h22" stroke="#ffc861" stroke-width="1.6" opacity=".8"/>
+    <rect x="12" y="46" width="40" height="17" rx="8" fill="#031b1a" stroke="#6ff2dc" stroke-width="1.3"/>
+    <g fill="none" stroke="#6ff2dc" stroke-width="1.3"><circle cx="24" cy="54.5" r="3.4"/><circle cx="40" cy="54.5" r="3.4"/></g>
+    <g fill="none" stroke="#6ff2dc" stroke-width="1.2">
+      <rect x="12" y="104" width="34" height="32" rx="4" fill="#031b1a"/>
+      <path d="M19 128v-6M26 128v-14M33 128v-9M40 128v-17" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+    </g>
+  </symbol>
+
+  <!-- Circle of Willis: the arterial ring with its branches -->
+  <symbol id="art-cw" viewBox="0 0 200 300">
+    <rect width="200" height="300" fill="url(#g-cw)"/>
+    <circle cx="100" cy="124" r="96" fill="url(#g-glow)"/>
+    <g fill="none" stroke="#ff7aa8" stroke-linecap="round">
+      <path d="M100 74 136 94 140 134 112 158H88L60 134 64 94Z" stroke-width="5"/>
+      <path d="M100 74V34M64 94 30 70M136 94 170 70M60 134 22 148M140 134 178 148M88 158 76 216M112 158 124 216M100 216v40" stroke-width="3"/>
+      <path d="M30 70 18 46M170 70 182 46M22 148 12 176M178 148 188 176M76 216 64 250M124 216 136 250M100 256 90 284M100 256l10 28" stroke-width="1.6" opacity=".7"/>
+      <path d="M76 216h48" stroke-width="3"/>
+    </g>
+    <g fill="#ffe1ec">
+      <circle cx="100" cy="74" r="3.4"/><circle cx="136" cy="94" r="3.4"/><circle cx="140" cy="134" r="3.4"/>
+      <circle cx="112" cy="158" r="3.4"/><circle cx="88" cy="158" r="3.4"/><circle cx="60" cy="134" r="3.4"/><circle cx="64" cy="94" r="3.4"/>
+    </g>
+  </symbol>
+
+  <!-- Video Analyzer: a recorded session (a user stuck at a device), the frames a vision
+       model steps through, the audio track, and the written account it produces -->
+  <symbol id="art-va" viewBox="0 0 200 300">
+    <rect width="200" height="300" fill="url(#g-va)"/>
+    <circle cx="100" cy="100" r="96" fill="url(#g-glow)"/>
+    <rect x="28" y="30" width="144" height="86" rx="5" fill="#03222b" stroke="#67e8f9" stroke-width="1.4"/>
+    <path d="M28 42h144" stroke="#67e8f9" stroke-width=".8" opacity=".5"/>
+    <g fill="#67e8f9" opacity=".7"><circle cx="35" cy="36" r="1.6"/><circle cx="41" cy="36" r="1.6"/><circle cx="47" cy="36" r="1.6"/></g>
+    <rect x="157" y="35.5" width="9" height="5.5" rx="1" fill="#67e8f9"/>
+    <path d="M159 35.5v-1.2a2.5 2.5 0 0 1 5 0v1.2" fill="none" stroke="#67e8f9" stroke-width="1.1"/>
+    <circle cx="68" cy="66" r="9" fill="#073642" stroke="#cffafe" stroke-width="1.4"/>
+    <path d="M54 112c0-18 6-30 14-30s14 12 14 30" fill="#073642" stroke="#cffafe" stroke-width="1.4"/>
+    <path d="M78 90 102 84" stroke="#cffafe" stroke-width="3" stroke-linecap="round"/>
+    <rect x="108" y="58" width="48" height="42" rx="4" fill="#03222b" stroke="#cffafe" stroke-width="1.2"/>
+    <path d="M114 68h24M114 75h32M114 82h20" stroke="#67e8f9" stroke-width="1.4" opacity=".7"/>
+    <rect x="94" y="76" width="18" height="16" fill="none" stroke="#ffc861" stroke-width="1" stroke-dasharray="3 2"/>
+    <circle cx="86" cy="54" r="8" fill="#ffc861"/>
+    <text x="86" y="58" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle" fill="#1a1205">?</text>
+    <rect x="20" y="124" width="160" height="30" rx="2" fill="#021a21" stroke="#67e8f9" stroke-width=".8"/>
+    <path d="M24 127.5h152M24 150.5h152" stroke="#67e8f9" stroke-width="2.6" stroke-dasharray="4 6" opacity=".45"/>
+    <g fill="#05303b" stroke="#67e8f9" stroke-width=".8">
+      <rect x="26" y="131" width="26" height="16" rx="1.5"/><rect x="57" y="131" width="26" height="16" rx="1.5"/>
+      <rect x="119" y="131" width="26" height="16" rx="1.5"/><rect x="150" y="131" width="26" height="16" rx="1.5"/>
+    </g>
+    <rect x="88" y="129" width="26" height="20" rx="1.5" fill="#073642" stroke="#ffc861" stroke-width="1.4"/>
+    <path d="M30 162v4M36 159.5v9M42 157v14M48 161v6M54 155v18M60 158.5v11M66 161.5v5M72 157.5v13M78 154v20M84 160v8M90 161.5v5M96 156.5v15M102 153v22M108 159v10M114 161v6M120 156v16M126 159.5v9M132 162v4M138 158v12M144 154.5v19M150 160.5v7M156 158.5v11M162 156.5v15M168 161.5v5" stroke="#67e8f9" stroke-width="2" stroke-linecap="round" opacity=".75"/>
+    <path d="M101 150v36" stroke="#ffc861" stroke-width="1" stroke-dasharray="2 3"/>
+    <path d="M97 182l4 5 4-5" fill="none" stroke="#ffc861" stroke-width="1.2"/>
+    <rect x="34" y="192" width="132" height="62" rx="4" fill="#021a21" stroke="#cffafe" stroke-width="1"/>
+    <rect x="42" y="200" width="34" height="9" rx="4.5" fill="#ffc861"/>
+    <path d="M82 204.5h40M42 219h112M42 227h96M42 235h106M42 243h70" stroke="#cffafe" stroke-width="1.6" opacity=".75"/>
+  </symbol>
+
+  <!-- Immersive Anatomy: a tracked body with IK joints and a height ruler -->
+  <symbol id="art-ia" viewBox="0 0 200 300">
+    <rect width="200" height="300" fill="url(#g-ia)"/>
+    <circle cx="100" cy="120" r="96" fill="url(#g-glow)"/>
+    <g stroke="#ffb45c" stroke-width=".8" opacity=".6">
+      <path d="M170 20v236"/>
+      <path d="M164 20h12M166 50h8M166 80h8M164 110h12M166 140h8M166 170h8M164 200h12M166 230h8M164 256h12"/>
+    </g>
+    <ellipse cx="100" cy="134" rx="34" ry="62" fill="none" stroke="#ffb45c" stroke-width="1" stroke-dasharray="3 4" opacity=".6"/>
+    <circle cx="100" cy="48" r="15" fill="#2a1503" stroke="#ffd29a" stroke-width="1.6"/>
+    <g stroke="#ffd29a" stroke-width="2.4" stroke-linecap="round" fill="none">
+      <path d="M100 63v80M100 80 72 92 54 120M100 80l28 12 18 28M100 143 82 196 78 250M100 143l18 53 4 54"/>
+    </g>
+    <g fill="#ffb45c" stroke="#fff0dc" stroke-width="1">
+      <circle cx="100" cy="80" r="4"/><circle cx="72" cy="92" r="4"/><circle cx="128" cy="92" r="4"/>
+      <circle cx="54" cy="120" r="4"/><circle cx="146" cy="120" r="4"/><circle cx="100" cy="143" r="4"/>
+      <circle cx="82" cy="196" r="4"/><circle cx="118" cy="196" r="4"/>
+    </g>
+    <g fill="#160a02" stroke="#ffb45c" stroke-width="1.2">
+      <rect x="71" y="244" width="14" height="9" rx="2"/><rect x="115" y="244" width="14" height="9" rx="2"/>
+      <rect x="44" y="114" width="12" height="9" rx="2"/><rect x="144" y="114" width="12" height="9" rx="2"/>
+    </g>
+  </symbol>
+
+  <!-- Smart Trainer: posture guidance during exercise. A curl with the EMG armband on the
+       forearm, an alignment line through ear, shoulder, hip and ankle, and live feedback -->
+  <symbol id="art-st" viewBox="0 0 200 300">
+    <rect width="200" height="300" fill="url(#g-st)"/>
+    <circle cx="100" cy="120" r="96" fill="url(#g-glow)"/>
+    <path d="M40 229h120" stroke="#c4b0ff" stroke-width=".8" opacity=".5"/>
+    <path d="M95 34v196" stroke="#c4b0ff" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>
+    <g fill="#c4b0ff" opacity=".9"><circle cx="95" cy="52" r="2.2"/><circle cx="95" cy="76" r="2.2"/><circle cx="95" cy="138" r="2.2"/><circle cx="95" cy="224" r="2.2"/></g>
+    <g stroke="#e9ddff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".4">
+      <path d="M94 78 91 112 93 140M92 140l-3 42-1 42 12 3"/>
+    </g>
+    <circle cx="96" cy="52" r="12" fill="#1a0f3d" stroke="#e9ddff" stroke-width="1.8"/>
+    <path d="M95 68 93 136" stroke="#d9ccff" stroke-width="11" stroke-linecap="round"/>
+    <g stroke="#e9ddff" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M96 78 99 112 127 90"/>
+      <path d="M93 136l2 46-2 42 14 3"/>
+    </g>
+    <path d="M99 122A10 10 0 0 0 107.5 106.5" fill="none" stroke="#ffe08a" stroke-width="1.4"/>
+    <g stroke="#e9ddff" stroke-width="2.6" stroke-linecap="round"><path d="M122 84l10 12"/></g>
+    <g fill="#c4b0ff"><circle cx="121.5" cy="83.5" r="4.6"/><circle cx="132.5" cy="96.5" r="4.6"/></g>
+    <path d="M104.3 101.4 110.5 109.4" stroke="#8fe3ff" stroke-width="5.5" stroke-linecap="round"/>
+    <g fill="none" stroke="#8fe3ff" stroke-width="1" opacity=".75"><path d="M114 98a8 8 0 0 1 2 9"/><path d="M117 94a13 13 0 0 1 3 15"/></g>
+    <path d="M118 92 134 72" stroke="#8fe3ff" stroke-width=".9" stroke-dasharray="2 3" opacity=".8"/>
+    <rect x="134" y="52" width="52" height="26" rx="3" fill="#0a0619" stroke="#8fe3ff" stroke-width=".9"/>
+    <path d="M138 66h7l3-8 3 14 3-11 3 7 2-3h17" fill="none" stroke="#8fe3ff" stroke-width="1.4"/>
+    <rect x="134" y="132" width="52" height="34" rx="3" fill="#0a0619" stroke="#6ee7b7" stroke-width=".9"/>
+    <circle cx="147" cy="149" r="7" fill="none" stroke="#6ee7b7" stroke-width="1.4"/>
+    <path d="m143.6 149.2 2.4 2.4 4.4-4.8" fill="none" stroke="#6ee7b7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M159 144h20M159 150h15M159 156h18" stroke="#6ee7b7" stroke-width="1.6" opacity=".75"/>
+  </symbol>
+
+  <!-- Holographic Heart: a heart hologram on a plinth, with an ECG trace and a scan line -->
+  <symbol id="art-hh" viewBox="0 0 200 300">
+    <rect width="200" height="300" fill="url(#g-hh)"/>
+    <circle cx="104" cy="150" r="92" fill="url(#g-glow)"/>
+    <path d="M20 46h44l5-8 5 14 5-22 5 26 5-10h91" fill="none" stroke="#ff8fa3" stroke-width="1.6"/>
+    <g fill="none" stroke="#ff8fa3" stroke-linecap="round">
+      <path d="M101 112V86c0-20 34-22 36-2v16" stroke-width="8"/>
+      <path d="M110 74 108 58M120 70l1-15M131 74l3-14" stroke-width="3"/>
+      <path d="M90 118c-6-14-10-24-22-28" stroke-width="6"/>
+    </g>
+    <path d="M78 120c-20 22-16 66 18 94 8 7 17 8 23 0 28-34 32-74 14-98-13-16-41-16-55 4Z" fill="#3a0d18" stroke="#ff8fa3" stroke-width="1.8"/>
+    <ellipse cx="78" cy="126" rx="14" ry="12" fill="#3a0d18" stroke="#ff8fa3" stroke-width="1.4"/>
+    <path d="M102 128c3 30 7 58 12 80" fill="none" stroke="#ffd1da" stroke-width="1" stroke-dasharray="3 4" opacity=".8"/>
+    <path d="M44 168h112" stroke="#ffd1da" stroke-width="1" opacity=".6"/>
+    <g fill="none" stroke="#ff8fa3"><ellipse cx="102" cy="240" rx="58" ry="8" opacity=".55"/><ellipse cx="102" cy="240" rx="40" ry="5.5" opacity=".35"/></g>
+  </symbol>
+</svg>
+
+<!-- ============================== HUD ============================== -->
+<header class="hud" id="hud">
+  <a class="hud-brand" href="#intro" aria-label="Ahsan Munir, back to the start">
+    <span class="hud-text"><span class="hud-name">Ahsan Munir</span><span class="hud-role">XR &amp; AI Researcher and Developer</span></span>
+  </a>
+  <nav class="hud-nav" aria-label="Sections">
+    <ol>
+      <li><a href="#about" data-tone="blue"><span>01</span>About</a></li>
+      <li><a href="#experience" data-tone="cyan"><span>02</span>Experience</a></li>
+      <li><a href="#projects" data-tone="amber"><span>03</span>Projects</a></li>
+      <li><a href="#skills" data-tone="violet"><span>04</span>Skills</a></li>
+      <li><a href="#research" data-tone="coral"><span>05</span>Research</a></li>
+      <li><a href="#education" data-tone="emerald"><span>06</span>Education</a></li>
+      <li><a href="#contact" data-tone="pink"><span>07</span>Contact</a></li>
+    </ol>
+  </nav>
+  <div class="hud-progress" aria-hidden="true"><i id="hudProgress"></i></div>
+</header>
+
+<main id="main">
+
+  <!-- ============================== intro ============================== -->
+  <section class="intro" id="intro" aria-labelledby="intro-h">
+    <div class="intro-copy">
+      <p class="tag"><span class="dot" aria-hidden="true"></span>XR &amp; AI Researcher and Developer · Siemens Healthineers · Germany</p>
+      <h1 id="intro-h" class="intro-name"><span>Ahsan</span> <span class="accent">Munir</span></h1>
+
+      <div class="tagline">
+        <p class="tagline-view">
+          <span class="tagline-list" id="taglines" aria-hidden="true">
+            <span class="is-on">Bringing medical images to life through immersive technology.</span>
+            <span>Making AI more useful, intuitive, and human-centered in healthcare.</span>
+            <span>Shaping the next dimension of surgical innovation.</span>
+          </span>
+          <span class="visually-hidden">Bringing medical images to life through immersive technology. Making AI more useful, intuitive, and human-centered in healthcare. Shaping the next dimension of surgical innovation.</span>
+        </p>
+      </div>
+
+      <p class="intro-sub">
+        I build immersive XR experiences and AI solutions that push the boundaries of what's
+        possible in healthcare. My work focuses on shaping futuristic medical workflows through
+        immersive technologies and integrating AI and LLMs to make healthcare more intelligent,
+        intuitive, and interactive. My ambition is to bring these technologies into the operating
+        room, placing patient-specific anatomy directly in the surgeon's field of view and helping
+        shape the future of surgical guidance.
+      </p>
+
+      <div class="cta">
+        <a class="btn btn-solid" href="#projects">
+          <span>See the work</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h15M13.2 5.6 19.6 12l-6.4 6.4"/></svg>
+        </a>
+        <a class="btn btn-line" href="#contact">Get in touch</a>
+      </div>
+
+      <dl class="stats">
+        <div data-tone="blue"><dt>XR applications delivered</dt><dd data-count="9">9</dd></div>
+        <div data-tone="cyan"><dt>Patent filed, 2026</dt><dd data-count="1">1</dd></div>
+        <div data-tone="violet"><dt>Springer book chapter, co-author</dt><dd data-count="1">1</dd></div>
+        <div data-tone="pink"><dt>Papers under review</dt><dd data-count="2">2</dd></div>
+      </dl>
+    </div>
+    <a class="scroll-cue" href="#about">
+      <span class="scroll-cue-line" aria-hidden="true"></span>
+      <span>scroll</span>
+    </a>
+  </section>
+
+  <!-- ============================== 01 about ============================== -->
+  <section class="block section-solid" id="about" data-tone="blue" aria-labelledby="about-h">
+    <div class="shell">
+      <header class="sec-head" data-reveal>
+        <p class="kicker"><span>01</span> About</p>
+        <h2 id="about-h">Beyond the ordinary,<br><em>into the extraordinary.</em></h2>
+      </header>
+
+      <div class="about-grid">
+        <div class="about-body" data-reveal>
+          <p class="lead">I like exploring worlds, some through a headset, others with a passport.</p>
+          <p>
+            I'm fascinated by the intersection of XR, AI, and healthcare, and how technology can redefine
+            what's possible. At <strong>Siemens Healthineers</strong>, I have the opportunity to turn some
+            of that curiosity into reality. Medical XR, especially surgical applications, is something I
+            find incredibly exciting. The idea that technology can change not just how we see the world,
+            but how we approach the future of medicine, is what makes this field so interesting to me.
+          </p>
+          <p>
+            New challenges, ambitious ideas, and things that haven't been figured out yet? Count me in. I
+            enjoy exploring new technologies, starting things from scratch, and seeing where an idea takes
+            me. I tend to look at life positively, keep a calm head when things get complicated, and rarely
+            let stress get the better of me. Big ambitions, cool head.
+          </p>
+          <p>
+            When I'm not exploring new technologies, I'm usually thinking about where to travel next. An
+            unfamiliar street, a new culture, a local food spot, I'm always up for discovering something
+            different. I also love cooking, and recreating a dish I enjoyed on my travels is almost as fun
+            as discovering it in the first place. I collect passport stamps, food recommendations, and
+            recipes worth bringing back home. My suitcase is usually full, but somehow there's always room
+            for one more adventure.
+          </p>
+          <p>
+            I'm powered by curiosity, fueled by good food, guided by optimism, and occasionally found
+            somewhere between a boarding gate and a new idea.
+          </p>
+        </div>
+
+        <aside class="glance" data-reveal aria-label="At a glance">
+          <h3 class="glance-title">At a glance</h3>
+          <ul class="glance-list">
+            <li><span>Now</span><b>XR Researcher, Siemens Healthineers</b></li>
+            <li><span>Degree</span><b>M.Sc. Artificial Intelligence, FAU Erlangen-Nürnberg</b></li>
+            <li><span>Based in</span><b>Germany</b></li>
+            <li><span>Interests</span><b>Medical XR · Surgical Applications · AI for Healthcare · Digital Twins</b></li>
+            <li><span>Languages</span><b>English (C1) · German (A2)</b></li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 02 experience ============================== -->
+  <section class="timeline" id="experience" data-tone="blue" aria-labelledby="tl-h">
+    <div class="pin">
+      <header class="pin-head">
+        <p class="kicker"><span>02</span> Experience</p>
+        <h2 id="tl-h">Where I am, and how I got here <em class="chapter" id="chapter">the XR &amp; AI years</em></h2>
+      </header>
+
+      <div class="year" aria-hidden="true"><span id="yearNow">2026</span></div>
+
+      <ol class="stops" id="stops">
+        <li class="stop" data-year="2026" data-chapter="the XR &amp; AI years" data-tone="blue">
+          <p class="stop-meta"><span>Aug 2025 – Present</span><span>Forchheim, Germany</span></p>
+          <h3>XR Research Assistant <span class="badge badge-live">Current</span></h3>
+          <p class="stop-org">Siemens Healthineers</p>
+          <ul class="stop-points">
+            <li>Lead the development of XR applications for next-generation medical imaging workflows, including scanner design reviews and radiologist training. Developed 9 applications in collaboration with 6+ research supervisors across both roles at Siemens Healthineers.</li>
+            <li>Built a local LLM-based video analyzer and fine-tuned it to assess usability issues against established taxonomies, all within the company network.</li>
+            <li>Developing a digital twin with integrated needle guidance for interventional procedures, followed by usability testing.</li>
+            <li>Serving as the primary technical expert for three teams across Germany and China, overseeing technical requirements, hardware specifications, and clinical operator training.</li>
+            <li>Conduct validation sessions with radiologists and medical technicians, translating their feedback into visualization requirements.</li>
+            <li>Presented the research at the Siemens Healthineers Research Summit, including a live system demonstration.</li>
+          </ul>
+          <ul class="chips" aria-label="Technologies used"><li>Unity</li><li>OpenXR</li><li>Meta Quest 3</li><li>Pico Ultra</li><li>C#</li><li>Python</li><li>Blender</li><li>Digital Twins</li><li>Local LLMs</li><li>Fine-tuning</li><li>AI Integration</li></ul>
+        </li>
+
+        <li class="stop" data-year="2025" data-chapter="the XR &amp; AI years" data-tone="cyan">
+          <p class="stop-meta"><span>Feb 2025 – Jul 2025</span><span>Germany</span></p>
+          <h3>M.Sc. Thesis <span class="badge badge-grade">Grade 1.0</span> <small class="grade-note">best possible grade in Germany</small></h3>
+          <p class="stop-org">Siemens Healthineers</p>
+          <p class="stop-sub">Analysis and Evaluation of UX KPIs and Operator Behavior based on Mixed Reality Visualization and Digital Twin Methodology in Medical Imaging Devices.</p>
+          <ul class="stop-points">
+            <li>Built a mixed-reality digital twin of a CT scanner, complete with its mechanical systems, that reached <strong>84% fidelity</strong> to the real device in a pilot study with 8&nbsp;participants.</li>
+            <li>Gave test instructions through an LLM-powered virtual assistant instead of a human moderator, so every participant hears the same thing and sessions stay comparable.</li>
+            <li>Automated the tracking of every interaction, then built a velocity-based hesitation detector (500&nbsp;ms sampling) and a dashboard of 3D trajectories and heatmaps.</li>
+            <li>Derived UX KPIs from the recorded sessions and explored how operator behavior can be predicted from them.</li>
+            <li>Delivered a validated platform for large-scale usability studies, operator training and workflow evaluation at Siemens Healthineers.</li>
+          </ul>
+          <ul class="chips" aria-label="Technologies used"><li>Unity 6</li><li>Meta Quest 3</li><li>Blender</li><li>LLM integration</li><li>Python</li><li>MATLAB</li></ul>
+        </li>
+
+        <li class="stop" data-year="2023" data-chapter="the XR &amp; AI years" data-tone="violet">
+          <p class="stop-meta"><span>Nov 2023 – Jan 2025</span><span>Erlangen, Germany <i class="pt">· part-time</i></span></p>
+          <h3>XR Research Assistant &amp; Developer</h3>
+          <p class="stop-org">Siemens Healthineers</p>
+          <ul class="stop-points">
+            <li>Designed and delivered six XR applications for clinical stakeholders, including DentalMRI, Needle Biopsy, and Autonomous Scanning.</li>
+            <li>Developed and deployed applications across HoloLens 2, Meta Quest 3, HTC Vive, and Pico, incorporating MX Ink stylus input for precision-based interactions.</li>
+            <li>Built shared multi-user sessions using Photon PUN, enabling clinicians and engineers to collaboratively explore medical workflows.</li>
+            <li>Conducted five validation sessions with radiologists and medical technicians, translating feedback into visualization specifications and presenting results at three internal workshops.</li>
+            <li>Modeled 3D assets in Blender and 3D-printed physical prototypes using an Ultimaker S5.</li>
+          </ul>
+          <ul class="chips" aria-label="Technologies used"><li>Unity</li><li>C#</li><li>Photon PUN</li><li>HoloLens 2</li><li>Meta Quest 3</li><li>HTC Vive</li><li>Pico</li><li>Blender</li><li>MX Ink</li></ul>
+        </li>
+
+        <li class="stop" data-year="2022" data-chapter="the foundation years" data-tone="emerald">
+          <p class="stop-meta"><span>Dec 2022 – Mar 2024</span><span>Erlangen, Germany <i class="pt">· part-time</i></span></p>
+          <h3>Web Developer</h3>
+          <p class="stop-org">Universitätsklinikum Erlangen</p>
+          <ul class="stop-points">
+            <li>Built the websites of the Stem Cell Biology and ForInter research groups on FAU's RRZE framework: responsive, secure and optimized for search.</li>
+            <li>Planned the site architecture and set up a password-protected intranet for internal documents and resources.</li>
+            <li>Produced posters, flyers and videos for the groups and kept the technical documentation up to date.</li>
+            <li>Worked with researchers and administrative staff to keep online content in line with institutional goals, and helped organize public events.</li>
+          </ul>
+          <ul class="chips" aria-label="Technologies used"><li>RRZE framework</li><li>Responsive design</li><li>SEO</li><li>Intranet</li><li>Multimedia</li></ul>
+        </li>
+
+        <li class="stop" data-year="2020" data-chapter="the foundation years" data-tone="amber">
+          <p class="stop-meta"><span>Oct 2020 – Oct 2021</span><span>Germany</span></p>
+          <h3>Full-Stack Developer</h3>
+          <p class="stop-org">DeepReader</p>
+          <ul class="stop-points">
+            <li>Owned a document-analysis platform end to end, built on Vue.js, PHP and RESTful APIs.</li>
+            <li>Made the platform <strong>30% faster</strong> by reworking and optimizing its APIs.</li>
+            <li>Led the redesign of the product portals, making them easier to use and fast on every device.</li>
+            <li>Managed the complete deployment workflow and shipped features in short, iterative release cycles.</li>
+          </ul>
+          <ul class="chips" aria-label="Technologies used"><li>Vue.js</li><li>PHP</li><li>RESTful APIs</li><li>JavaScript</li></ul>
+        </li>
+
+        <li class="stop" data-year="2019" data-chapter="the foundation years" data-tone="coral">
+          <p class="stop-meta"><span>May 2019 – Sep 2020</span><span>Pakistan</span></p>
+          <h3>Web Developer</h3>
+          <p class="stop-org">Synergy MSP</p>
+          <ul class="stop-points">
+            <li>Developed full-stack web applications for business clients in ASP.NET MVC.</li>
+            <li>Built an automated customer query system that answers routine requests without manual handling.</li>
+            <li>Worked with clients from requirements to delivery, and maintained and extended the applications after launch.</li>
+          </ul>
+          <ul class="chips" aria-label="Technologies used"><li>ASP.NET MVC</li><li>C#</li><li>JavaScript</li><li>HTML &amp; CSS</li></ul>
+        </li>
+
+        <li class="stop" data-year="2017" data-chapter="the foundation years" data-tone="pink">
+          <p class="stop-meta"><span>Nov 2017 – Jul 2018</span><span>Lahore, Pakistan</span></p>
+          <h3>Teaching Assistant</h3>
+          <p class="stop-org">University of Central Punjab</p>
+          <p class="stop-sub">Appointed in the final year of my bachelor's degree in Computer Science at UCP (2014 – 2018).</p>
+          <ul class="stop-points">
+            <li>Designed and graded coursework for undergraduate computer science courses.</li>
+            <li>Helped develop course material and supported students in lab sessions and office hours.</li>
+          </ul>
+        </li>
+      </ol>
+
+      <div class="track" aria-hidden="true">
+        <div class="track-line"><i id="trackFill"></i></div>
+        <ol class="track-nodes" id="trackNodes">
+          <li data-tone="blue"><span>now</span></li><li data-tone="cyan"><span>2025</span></li><li data-tone="violet"><span>2023</span></li>
+          <li data-tone="emerald"><span>2022</span></li><li data-tone="amber"><span>2020</span></li><li data-tone="coral"><span>2019</span></li><li data-tone="pink"><span>2017</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 03 projects: the cinema ============================== -->
+  <section class="projects" id="projects" data-tone="amber" aria-labelledby="pr-h">
+    <div class="pin">
+      <div class="cinema">
+        <header class="cinema-head">
+          <div>
+            <p class="kicker"><span>03</span> Projects</p>
+            <h2 id="pr-h">Selected projects<em>, across XR and AI.</em></h2>
+          </div>
+          <p class="cinema-count" aria-live="polite"><strong id="prNow">01</strong> / 06</p>
+        </header>
+
+        <div class="screen" id="screen">
+          <!-- one "film page" per project; the active one is on screen -->
+          <article class="film" data-art="hh" data-tone="coral">
+            <div class="poster" id="heartPoster">
+              <svg class="poster-art" viewBox="0 0 200 300" aria-hidden="true"><use href="#art-hh"/></svg>
+              <!-- the live heart (heart.html); loaded when its turn is near, runs only while on screen -->
+              <iframe class="poster-live" id="heartFrame" data-src="heart.html?tint=fb7185" title="Holographic heart, live 3D view" tabindex="-1" aria-hidden="true"></iframe>
+              <p class="poster-top">An independent project</p>
+              <div class="poster-foot">
+                <p class="poster-title">Holographic Heart</p>
+                <p class="poster-billing">three.js · WebGL · GLSL · glTF</p>
+              </div>
+            </div>
+            <div class="film-info">
+              <p class="film-eyebrow"><span class="badge badge-live">Live demo</span> Independent project · 2026</p>
+              <h3 class="film-title">Holographic Heart</h3>
+              <ul class="film-meta">
+                <li>WebGL</li><li>3D visualization</li><li>Cardiac anatomy</li>
+              </ul>
+              <p class="film-log">A holographic heart that beats through a real cardiac cycle, live in the browser.</p>
+              <ul class="film-plot">
+                <li>Renders the HuBMAP reference heart in real time with three.js, compressed from 4 MB to 325 KB so it loads in moments.</li>
+                <li>Simulates the cardiac cycle at about 63 bpm, from atrial contraction through ventricular ejection to filling, with an ECG trace in sync.</li>
+                <li>Labels and highlights the anatomical structures one after another, under a scan sweep drawn by a custom holographic shader.</li>
+              </ul>
+              <p class="film-credits"><span>Starring</span> three.js · WebGL · GLSL · glTF · JavaScript</p>
+              <p class="film-source">Heart model: <em>3D Reference Organ for Heart, Male v1.2</em>, Kristen Browne and Heidi Schlehlein, HuBMAP Human Reference Atlas (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
+            </div>
+          </article>
+
+          <article class="film" data-art="cs" data-tone="teal">
+            <div class="poster">
+              <svg class="poster-art" viewBox="0 0 200 300" aria-hidden="true"><use href="#art-cs"/></svg>
+              <p class="poster-top">An independent project</p>
+              <div class="poster-foot">
+                <p class="poster-title">ClinicalSim XR</p>
+                <p class="poster-billing">C# · Unity · JSON · UI Toolkit · Blender</p>
+              </div>
+            </div>
+            <div class="film-info">
+              <p class="film-eyebrow">Independent project</p>
+              <h3 class="film-title">ClinicalSim XR</h3>
+              <ul class="film-meta">
+                <li>XR</li><li>Surgical planning</li><li>Multi-user</li>
+              </ul>
+              <p class="film-log">Spine surgery, planned together in XR and driven live by segmentation data.</p>
+              <ul class="film-plot">
+                <li>A real-time Unity application in which clinicians review a patient's spine together in XR before the operation.</li>
+                <li>Vertebrae are loaded from JSON segmentation data at run time, so a new patient case needs no rebuild.</li>
+                <li>A select-and-inspect interface shows any segment beside live patient panels, and a multi-user prototype brings the same scene into XR training.</li>
+              </ul>
+              <p class="film-credits"><span>Starring</span> C# · Unity · JSON · UI Toolkit · Blender</p>
+            </div>
+          </article>
+
+          <article class="film" data-art="cw" data-tone="pink">
+            <div class="poster">
+              <svg class="poster-art" viewBox="0 0 200 300" aria-hidden="true"><use href="#art-cw"/></svg>
+              <p class="poster-top">A research project</p>
+              <div class="poster-foot">
+                <p class="poster-title">Circle of Willis</p>
+                <p class="poster-billing">nnU-Net · PyTorch · HPC · MeVisLab</p>
+              </div>
+            </div>
+            <div class="film-info">
+              <p class="film-eyebrow">Research project · FAU Erlangen-Nürnberg</p>
+              <h3 class="film-title">Topology-Aware Segmentation of Circle of Willis Vessels</h3>
+              <ul class="film-meta">
+                <li class="rating"><small>Grade</small>1.3</li>
+                <li>Deep learning</li><li>Segmentation</li><li>CTA · MRA</li>
+              </ul>
+              <p class="film-log">Mapping the brain's arterial ring from CTA and MRA scans without breaking its topology.</p>
+              <ul class="film-plot">
+                <li>Trained nnU-Net on 240 3D CTA and MRA volumes covering 13 vessel classes, using an HPC cluster with Slurm.</li>
+                <li>Reached a <strong>91.4% topological Dice score</strong>, evaluated with the TopCoW challenge metrics: Hausdorff distance, Betti number error and IoU.</li>
+                <li>Topology was the real test: a single broken or merged vessel changes the anatomy a clinician sees, so the evaluation went well beyond voxel overlap.</li>
+              </ul>
+              <p class="film-credits"><span>Starring</span> Python · nnU-Net · PyTorch · HPC (Slurm) · MeVisLab · GitLab</p>
+            </div>
+          </article>
+
+          <article class="film" data-art="va" data-tone="cyan">
+            <div class="poster">
+              <svg class="poster-art" viewBox="0 0 200 300" aria-hidden="true"><use href="#art-va"/></svg>
+              <p class="poster-top">A Siemens Healthineers project</p>
+              <div class="poster-foot">
+                <p class="poster-title">Video Analyzer</p>
+                <p class="poster-billing">Python · Ollama · Vision LLMs · FFmpeg</p>
+              </div>
+            </div>
+            <div class="film-info">
+              <p class="film-eyebrow">Siemens Healthineers</p>
+              <h3 class="film-title">Local LLM Video Analyzer</h3>
+              <ul class="film-meta">
+                <li>Vision LLMs</li><li>UX research</li><li>Runs locally</li>
+              </ul>
+              <p class="film-log">Watches a usability session frame by frame and explains, in plain words, why things went wrong.</p>
+              <ul class="film-plot">
+                <li>Steps through a video frame by frame with a vision LLM run locally through Ollama, and transcribes the audio alongside it.</li>
+                <li>Brings what it sees and hears together into a written account of what happened, without sending the video to the cloud.</li>
+                <li>Built for UX research: given recordings of users struggling with a medical product, it explains why each problem happened.</li>
+                <li>Guided by usability taxonomies, so every finding fits the team's own categories, and fine-tuned for this kind of analysis.</li>
+              </ul>
+              <p class="film-credits"><span>Starring</span> Python · Ollama · Vision LLMs · FFmpeg · Fine-tuning</p>
+            </div>
+          </article>
+
+          <article class="film" data-art="ia" data-tone="amber">
+            <div class="poster">
+              <svg class="poster-art" viewBox="0 0 200 300" aria-hidden="true"><use href="#art-ia"/></svg>
+              <p class="poster-top">A research project</p>
+              <div class="poster-foot">
+                <p class="poster-title">Immersive Anatomy</p>
+                <p class="poster-billing">Unity · C# · HTC Vive · SteamVR</p>
+              </div>
+            </div>
+            <div class="film-info">
+              <p class="film-eyebrow">Research project · FAU Erlangen-Nürnberg</p>
+              <h3 class="film-title">Immersive Anatomy</h3>
+              <ul class="film-meta">
+                <li class="rating"><small>Grade</small>1.0</li>
+                <li>Virtual reality</li><li>Education</li><li>Full-body tracking</li>
+              </ul>
+              <p class="film-log">Learning anatomy in VR, with your own body as the reference.</p>
+              <ul class="film-plot">
+                <li>A VR anatomy learning system in Unity: HTC Vive full-body tracking drives a rigged anatomical model through inverse kinematics, so it moves with the learner.</li>
+                <li>Dynamic height calibration fits the model to each person, so organs and bones appear where they are in the learner's own body.</li>
+                <li>An interactive interface lets learners isolate individual body systems and explore each structure up close.</li>
+                <li>Every anatomical asset was modeled, rigged and optimized in Blender to keep the frame rate smooth in VR.</li>
+              </ul>
+              <p class="film-credits"><span>Starring</span> C# · Unity · Blender · HTC Vive · SteamVR · GitLab</p>
+            </div>
+          </article>
+
+          <article class="film" data-art="st" data-tone="violet">
+            <div class="poster">
+              <svg class="poster-art" viewBox="0 0 200 300" aria-hidden="true"><use href="#art-st"/></svg>
+              <p class="poster-top">A bachelor's thesis</p>
+              <div class="poster-foot">
+                <p class="poster-title">Smart Trainer</p>
+                <p class="poster-billing">Python · TensorFlow · MongoDB · Kivy</p>
+              </div>
+            </div>
+            <div class="film-info">
+              <p class="film-eyebrow">Bachelor's thesis · University of Central Punjab · 2018</p>
+              <h3 class="film-title">Smart Trainer</h3>
+              <ul class="film-meta">
+                <li class="rating"><small>Grade</small>A+</li>
+                <li>Machine learning</li><li>Wearables</li><li>Exercise</li>
+              </ul>
+              <p class="film-log">A wearable coach that reads muscle activity and corrects posture during exercise.</p>
+              <ul class="film-plot">
+                <li>A Myo armband streams EMG signals from the forearm muscles during exercise, and a Python and Kivy app analyzes them in real time.</li>
+                <li>K-means clustering in TensorFlow groups the signal patterns into posture classes, without the need for hand-labeled training data.</li>
+                <li>The app flags poor form the moment it happens, so the user can correct it during the set.</li>
+                <li>Each session is stored through a MongoDB data pipeline, so progress can be followed over time.</li>
+              </ul>
+              <p class="film-credits"><span>Starring</span> Python · TensorFlow · K-means · MongoDB · Kivy · Myo armband</p>
+            </div>
+          </article>
+        </div>
+
+        <!-- the reel: every feature as a frame on a strip of film -->
+        <nav class="reel" aria-label="Choose a project">
+          <ol class="reel-frames" id="reel">
+            <li><button type="button" data-film="0"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#art-hh"/></svg><span>Holographic Heart</span></button></li>
+            <li><button type="button" data-film="1"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#art-cs"/></svg><span>ClinicalSim XR</span></button></li>
+            <li><button type="button" data-film="2"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#art-cw"/></svg><span>Circle of Willis</span></button></li>
+            <li><button type="button" data-film="3"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#art-va"/></svg><span>Video Analyzer</span></button></li>
+            <li><button type="button" data-film="4"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#art-ia"/></svg><span>Immersive Anatomy</span></button></li>
+            <li><button type="button" data-film="5"><svg viewBox="0 0 200 300" aria-hidden="true"><use href="#art-st"/></svg><span>Smart Trainer</span></button></li>
+          </ol>
+          <p class="reel-hint">scroll, use ← →, or pick a reel</p>
+        </nav>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 04 skills ============================== -->
+  <section class="block section-solid" id="skills" data-tone="violet" aria-labelledby="skills-h">
+    <div class="shell">
+      <header class="sec-head" data-reveal>
+        <p class="kicker"><span>04</span> Skills</p>
+        <h2 id="skills-h">The toolkit, grouped<br><em>the way I actually use it.</em></h2>
+      </header>
+
+      <div class="skill-grid">
+        <article class="skill" data-reveal data-tone="coral">
+          <header><span class="skill-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9.5 3.5h5M10.5 3.5v6L5 19a1.6 1.6 0 0 0 1.4 2.4h11.2A1.6 1.6 0 0 0 19 19l-5.5-9.5v-6"/><path d="M7.8 15h8.4"/></svg></span><h3>Research Methods</h3></header>
+          <ul class="chips"><li>Usability Evaluation</li><li>Comparative Studies</li><li>Clinical Validation</li><li>Quantitative Analysis</li><li>Behavioral Analysis</li><li>UX KPI Analysis</li></ul>
+        </article>
+        <article class="skill" data-reveal data-tone="blue">
+          <header><span class="skill-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 21 8v8l-9 5-9-5V8l9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span><h3>XR &amp; Digital Twin</h3></header>
+          <ul class="chips"><li>Unity</li><li>Unreal Engine</li><li>OpenXR</li><li>HoloLens 2</li><li>Meta Quest 3</li><li>Pico 4 Ultra</li><li>HTC Vive</li><li>MX Ink stylus</li><li>Photon PUN</li><li>Digital Twin</li></ul>
+        </article>
+        <article class="skill" data-reveal data-tone="violet">
+          <header><span class="skill-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="m6.8 7.2 3.5 3.4M17.2 7.2l-3.5 3.4M6.8 16.8l3.5-3.4M17.2 16.8l-3.5-3.4"/></svg></span><h3>AI &amp; Machine Learning</h3></header>
+          <ul class="chips"><li>PyTorch</li><li>TensorFlow</li><li>nnU-Net</li><li>CNNs</li><li>LLM integration</li><li>LLM fine-tuning</li><li>Local LLMs</li><li>Vision LLMs</li><li>Ollama</li><li>Medical image segmentation</li></ul>
+        </article>
+        <article class="skill" data-reveal data-tone="pink">
+          <header><span class="skill-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 16.5 9 7l4 7.2 2.3-3.4L20 16.5H4Z"/><circle cx="17.2" cy="6.4" r="1.8"/></svg></span><h3>3D &amp; Visualization</h3></header>
+          <ul class="chips"><li>Blender</li><li>Maya</li><li>AutoCAD</li><li>MeVisLab</li><li>Figma</li><li>NX Siemens</li><li>Matterport</li><li>three.js · WebGL</li><li>3D printing</li></ul>
+        </article>
+        <article class="skill" data-reveal data-tone="amber">
+          <header><span class="skill-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8.5 8.5-4 3.5 4 3.5M15.5 8.5l4 3.5-4 3.5M13.4 5.4l-2.8 13.2"/></svg></span><h3>Programming &amp; Scripting</h3></header>
+          <ul class="chips"><li>C#</li><li>C++</li><li>Python</li><li>HLSL · GLSL</li><li>JavaScript</li><li>MATLAB</li></ul>
+        </article>
+        <article class="skill" data-reveal data-tone="cyan">
+          <header><span class="skill-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.8 17.5a4 4 0 0 1-.5-7.97 5.6 5.6 0 0 1 10.85-1.6A3.95 3.95 0 0 1 18 17.5H6.8Z"/></svg></span><h3>DevOps &amp; Compute</h3></header>
+          <ul class="chips"><li>Azure DevOps</li><li>Git / GitLab</li><li>Docker</li><li>HPC (Slurm)</li></ul>
+        </article>
+        <article class="skill skill-last" data-reveal data-tone="emerald">
+          <header><span class="skill-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.2 19.5 6v6.2c0 4-3.1 7.2-7.5 8.6-4.4-1.4-7.5-4.6-7.5-8.6V6L12 3.2Z"/><path d="m9.2 12.1 2 2 3.6-3.9"/></svg></span><h3>Usability &amp; Regulatory</h3></header>
+          <ul class="chips"><li>IEC 62366 compliance</li><li>Usability engineering</li><li>User testing</li></ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 05 research ============================== -->
+  <section class="block section-solid section-alt" id="research" data-tone="coral" aria-labelledby="res-h">
+    <div class="shell">
+      <header class="sec-head" data-reveal>
+        <p class="kicker"><span>05</span> Research output</p>
+        <h2 id="res-h">Patents, publications,<br><em>and passing it on.</em></h2>
+      </header>
+
+      <div class="res-grid">
+        <div class="res-col" data-reveal data-tone="coral">
+          <h3 class="res-head">Patents &amp; publications</h3>
+          <ul class="res-list">
+            <li class="res-item"><p class="res-tag">Patent · filed 2026</p><p class="res-title">Novel Visualization Methodology for XR Medical Imaging Systems</p><p class="res-org">Siemens Healthineers, Germany</p></li>
+            <li class="res-item"><p class="res-tag">Book chapter · under review</p><p class="res-title">XR for Hyper Prototyping</p><p class="res-org">Springer · Co-author · Expected publication: February 2027</p></li>
+            <li class="res-item"><p class="res-tag">Journal article · under review · Applied Ergonomics</p><p class="res-title">Does a Mixed-Reality Digital Twin Reproduce the Usability of a Physical CT Scanner? A Comparative Study with Expert Operators</p></li>
+            <li class="res-item"><p class="res-tag">Journal article · under review · IJCARS</p><p class="res-title">Capturing What Observation Misses: A Framework for Automated Behavior Analytics and Visualization in a Mixed-Reality Digital-Twin CT Scanner</p></li>
+          </ul>
+        </div>
+        <div class="res-col" data-reveal data-tone="amber">
+          <h3 class="res-head">Talks &amp; presentations</h3>
+          <ul class="res-list">
+            <li class="res-item"><p class="res-tag">2026</p><p class="res-title">Mixed-Reality Applications for Medical Imaging Workflows</p><p class="res-org">Siemens Healthineers Research Summit · Live system demonstration</p></li>
+            <li class="res-item"><p class="res-tag">2025 – 2026</p><p class="res-title">Three Internal Technical Workshops on XR Medical Workflows</p><p class="res-org">Siemens Healthineers, Germany</p></li>
+          </ul>
+        </div>
+        <div class="res-col" data-reveal data-tone="emerald">
+          <h3 class="res-head">Teaching &amp; mentoring</h3>
+          <ul class="res-list">
+            <li class="res-item"><p class="res-tag">2026</p><p class="res-title">M.Sc. Thesis Mentorship</p><p class="res-org">Mentored an M.Sc. student in XR development and research methodology.</p></li>
+            <li class="res-item"><p class="res-tag">Nov 2017 – Jul 2018</p><p class="res-title">Teaching Assistant</p><p class="res-org">University of Central Punjab. Coursework design, grading and course material development.</p></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 06 education ============================== -->
+  <section class="block section-solid" id="education" data-tone="emerald" aria-labelledby="edu-h">
+    <div class="shell">
+      <header class="sec-head" data-reveal>
+        <p class="kicker"><span>06</span> Education</p>
+        <h2 id="edu-h">Where the fundamentals<br><em>came from.</em></h2>
+      </header>
+
+      <div class="edu-stack">
+        <article class="edu" data-reveal data-tone="blue">
+          <p class="edu-level">Master's <span class="badge">Completed</span></p>
+          <div>
+            <h3>M.Sc. Artificial Intelligence</h3>
+            <p class="edu-school">Friedrich-Alexander-Universität Erlangen-Nürnberg (FAU) · Germany</p>
+            <p class="edu-detail"><span>Relevant coursework</span>Artificial Intelligence · Virtual and Augmented Reality · Deep Learning · Pattern Recognition · Human-Robot Co&#8209;adaptation · Intent Detection and Feedback · AI-driven Analysis of Eye-Tracking Data · Learning and Interaction in Medical Robotics · Human-Computer Interaction · Information Visualization</p>
+            <p class="edu-detail"><span>Thesis grade</span>1.0</p>
+            <p class="edu-detail"><span>Grading</span>German scale: 1.0 is the highest mark, 4.0 is a pass.</p>
+          </div>
+        </article>
+        <article class="edu" data-reveal data-tone="violet">
+          <p class="edu-level">Bachelor's</p>
+          <div>
+            <h3>Bachelor's in Computer Science</h3>
+            <p class="edu-school">University of Central Punjab (UCP) · Lahore, Pakistan</p>
+            <p class="edu-detail"><span>Specialization</span>Computer Software Engineering · bachelor's thesis graded A+</p>
+          </div>
+        </article>
+        <div class="edu-pair">
+          <article class="edu edu-minor" data-reveal data-tone="cyan">
+            <p class="edu-level">Higher secondary</p>
+            <div>
+              <h3>Higher Secondary School Certificate (F.Sc.)</h3>
+              <p class="edu-school">Government College University (GCU) · Lahore, Pakistan</p>
+            </div>
+          </article>
+          <article class="edu edu-minor" data-reveal data-tone="amber">
+            <p class="edu-level">Secondary</p>
+            <div>
+              <h3>Secondary School Certificate (Matriculation)</h3>
+              <p class="edu-school">Crescent Model Higher Secondary School</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 07 contact ============================== -->
+  <section class="contact" id="contact" data-tone="pink" aria-labelledby="ct-h">
+    <div class="contact-hero">
+    <div class="contact-copy">
+      <p class="kicker"><span>07</span> Contact</p>
+      <h2 id="ct-h">Headset off.<br><em>Let's talk.</em></h2>
+      <p class="contact-lead">Open to research collaborations, and conversations around XR, AI, medical imaging, and the future of surgical technology. Always happy to connect with people building interesting things in healthcare.</p>
+      <ul class="contact-list" id="contactList">
+        <li data-tone="blue">
+          <a class="contact-card" href="mailto:ahsanmalik.sn@gmail.com">
+            <span class="contact-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.8 7 8.2 6 8.2-6"/></svg></span>
+            <span class="contact-text"><span>Email</span><b>ahsanmalik.sn@gmail.com</b></span>
+            <svg class="contact-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13.2 5.6 19.6 12l-6.4 6.4"/></svg>
+          </a>
+        </li>
+        <li data-tone="violet">
+          <a class="contact-card" href="https://www.linkedin.com/in/ahsan-munir-sn" target="_blank" rel="noopener">
+            <span class="contact-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.4"/><path d="M8 10.6v5.9M8 7.3v.1M12.2 16.5v-6M12.2 13.1a2.3 2.3 0 0 1 4.6 0v3.4"/></svg></span>
+            <span class="contact-text"><span>LinkedIn</span><b>/in/ahsan-munir-sn</b></span>
+            <svg class="contact-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13.2 5.6 19.6 12l-6.4 6.4"/></svg>
+          </a>
+        </li>
+        <li data-tone="emerald">
+          <p class="contact-card contact-static">
+            <span class="contact-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s6.5-5.7 6.5-10.5a6.5 6.5 0 1 0-13 0C5.5 15.3 12 21 12 21Z"/><circle cx="12" cy="10.4" r="2.4"/></svg></span>
+            <span class="contact-text"><span>Located in</span><b>Germany</b></span>
+          </p>
+        </li>
+      </ul>
+      <a class="btn btn-solid contact-cta" href="#meet"><span>Request a meeting</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h15M13.2 5.6 19.6 12l-6.4 6.4"/></svg></a>
+    </div>
+    </div>
+
+    <!-- meeting request: slides over the stage like the other opaque sections -->
+    <div class="meet section-solid" id="meet" aria-labelledby="meet-h">
+      <div class="shell meet-grid">
+        <div class="meet-info" data-reveal>
+          <p class="kicker"><span>07</span> Meeting request</p>
+          <h2 id="meet-h">Let's make time<br><em>for a good conversation.</em></h2>
+          <p class="meet-lead">Have a research idea, a project in mind, or simply something interesting to discuss? I'd be happy to hear from you. Send me a short message about what you have in mind, and I'll get back to you by email to arrange a time.</p>
+
+          <div class="meet-card">
+            <p class="meet-card-k">How it works</p>
+            <ol class="meet-steps">
+              <li><b>Send a request</b><span>Tell me a little about yourself and what you'd like to discuss.</span></li>
+              <li><b>Find a time</b><span>I'll get back to you by email so we can find a time that works for both of us.</span></li>
+              <li><b>Let's talk</b><span>We can meet over a video call or in person.</span></li>
+            </ol>
+          </div>
+
+          <p class="meet-topics-k">Good reasons to get in touch</p>
+          <ul class="meet-topics">
+            <li>Research collaborations in medical XR, surgical applications, and digital twins</li>
+            <li>Ideas and discussions around AI and immersive healthcare technologies</li>
+            <li>PhD opportunities, research positions, and interesting projects</li>
+            <li>Knowledge exchange, mentorship, talks, and workshops</li>
+          </ul>
+        </div>
+
+        <!-- Requests are sent through the FormSubmit service (data-endpoint) and arrive by email.
+             Without JavaScript this falls back to a plain mailto form. -->
+        <form class="meet-form" id="meetForm" data-reveal
+              action="mailto:ahsanmalik.sn@gmail.com" method="post" enctype="text/plain"
+              data-email="ahsanmalik.sn@gmail.com" data-endpoint="https://formsubmit.co/ajax/ahsanmalik.sn@gmail.com">
+          <div class="meet-fields">
+            <div class="field-row">
+              <div class="field">
+                <label for="mName">Your name <i aria-hidden="true">*</i></label>
+                <input id="mName" name="name" type="text" autocomplete="name" required placeholder="John Smith" aria-describedby="mNameErr">
+                <p class="field-err" id="mNameErr"></p>
+              </div>
+              <div class="field">
+                <label for="mEmail">Email address <i aria-hidden="true">*</i></label>
+                <input id="mEmail" name="email" type="email" autocomplete="email" required placeholder="john.smith@example.com" aria-describedby="mEmailErr">
+                <p class="field-err" id="mEmailErr"></p>
+              </div>
+            </div>
+
+            <fieldset class="field" id="mTopic" aria-describedby="mTopicErr">
+              <legend>What is it about? <i aria-hidden="true">*</i></legend>
+              <div class="pills">
+                <label class="pill"><input type="radio" name="topic" value="Research collaboration" required><span>Research collaboration</span></label>
+                <label class="pill"><input type="radio" name="topic" value="Mentorship"><span>Mentorship</span></label>
+                <label class="pill"><input type="radio" name="topic" value="Role or project opportunity"><span>Role or project</span></label>
+                <label class="pill"><input type="radio" name="topic" value="Talk or workshop"><span>Talk or workshop</span></label>
+                <label class="pill"><input type="radio" name="topic" value="Something else"><span>Something else</span></label>
+              </div>
+              <p class="field-err" id="mTopicErr"></p>
+            </fieldset>
+
+            <div class="field-row field-row-3">
+              <div class="field">
+                <label for="mFormat">Format</label>
+                <select id="mFormat" name="format">
+                  <option>Video call</option>
+                  <option>In person</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="mWhen">Preferred date <span class="opt">optional</span></label>
+                <select id="mWhen" name="when">
+                  <option value="">Flexible</option>
+                  <option>This week</option>
+                  <option>Next week</option>
+                  <option>In two weeks or later</option>
+                  <option value="date">Pick a specific date…</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="mTime">Preferred time <span class="opt">optional</span></label>
+                <input id="mTime" name="time" type="time">
+              </div>
+            </div>
+
+            <div class="field" id="mDateWrap" hidden>
+              <label for="mDate">Specific date <span class="opt">optional</span></label>
+              <input id="mDate" name="date" type="date">
+            </div>
+
+            <div class="field">
+              <label for="mMsg">What would you like to discuss? <i aria-hidden="true">*</i></label>
+              <textarea id="mMsg" name="message" rows="3" required minlength="40" aria-describedby="mMsgErr mCount"
+                placeholder="Tell me a little about yourself and what you'd like to discuss. Include any relevant context or links."></textarea>
+              <div class="field-foot">
+                <p class="field-err" id="mMsgErr"></p>
+                <p class="count" id="mCount">0 / 40 minimum characters</p>
+              </div>
+            </div>
+
+            <!-- left empty by people; bots tend to fill it -->
+            <div class="hp" aria-hidden="true"><label for="mHp">Leave this empty</label><input id="mHp" type="text" name="_gotcha" tabindex="-1" autocomplete="off"></div>
+
+            <button class="btn btn-solid meet-send" id="mSend" type="submit"><span>Send request</span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h15M13.2 5.6 19.6 12l-6.4 6.4"/></svg></button>
+            <p class="meet-status" id="mStatus" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="meet-done" id="mDone" hidden>
+            <span class="meet-done-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
+            <h3 id="mDoneH" tabindex="-1">Your email is ready</h3>
+            <p id="mDoneP"></p>
+            <div class="meet-done-actions">
+              <button class="btn btn-line" id="mCopy" type="button">Copy the request</button>
+              <button class="btn btn-line" id="mAgain" type="button">Write another request</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <p>© <span id="footYear">2026</span> Ahsan Munir · XR &amp; AI Researcher</p>
+  <a href="#intro">back to top ↑</a>
+</footer>
+
+<script type="module" src="assets/js/main.js"></script>
+<script type="module" src="assets/js/meet.js"></script>
+</body>
+</html>

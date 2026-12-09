@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holographic Heart</title>
+<meta name="robots" content="noindex">
+<!--
+  The live heart shown in the "Holographic Heart" project poster (index.html loads
+  it in an iframe). A reference anatomy model with a simulated heartbeat — not
+  patient data, and no AI: the structure names come with the HuBMAP model.
+
+  Heart model: "3D Reference Organ for Heart, Male v1.2" — Kristen Browne,
+  Heidi Schlehlein (2022), HuBMAP Human Reference Atlas, from the NLM Visible
+  Human Project. CC BY 4.0.
+
+  Messages from the host page: { type: 'play' } / { type: 'pause' }.
+  It tells the host { type: 'heart-ready' } once the model is on screen.
+-->
+<style>
+  :root { color-scheme: dark; --tint: #fb7185; --tint-soft: rgba(251, 113, 133, 0.45); --muted: #a3b0c9;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace; }
+  html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .fine canvas { cursor: grab; }
+  .fine canvas:active { cursor: grabbing; }
+  #overlay { position: absolute; inset: 0; pointer-events: none; font-family: var(--mono); }
+  #hud { position: absolute; left: 8%; right: 8%; top: 5%; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  #hud .row { display: flex; justify-content: space-between; gap: 8px; }
+  #hud b { font-weight: 500; color: var(--tint); }
+  #ecg { display: block; width: 100%; height: 16px; margin-top: 4px; }
+  #ecg path { fill: none; stroke: var(--tint); stroke-width: 1.1; }
+  #ecg .cur { stroke: #fff; stroke-width: 0.8; opacity: 0.8; }
+  #hint { margin-top: 2px; font-size: 8px; opacity: 0.75; text-align: center; display: none; }
+  .fine #hint { display: block; }
+  #leader { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #leader path { stroke: var(--tint); stroke-width: 1; fill: none; opacity: 0.75; }
+  #leader circle { fill: var(--tint); }
+  #lbl { position: absolute; left: 0; top: 0; font-size: 9px; letter-spacing: 0.08em; white-space: nowrap; color: #fff;
+    padding: 2px 6px; border: 1px solid var(--tint-soft); border-radius: 4px; background: rgba(10, 6, 14, 0.85);
+    opacity: 0; transition: opacity 0.3s ease; }
+  #lbl.on { opacity: 1; }
+  /* too small for readable text (e.g. the phone layout): just the heart */
+  @media (max-width: 190px) { #hud, #lbl, #leader { display: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="overlay" aria-hidden="true">
+  <svg id="leader"><path id="leaderPath"></path><circle id="leaderDot" r="0"></circle></svg>
+  <div id="lbl"></div>
+  <div id="hud">
+    <div class="row"><span><b id="bpm">63</b> bpm</span><span id="phase">diastole</span></div>
+    <svg id="ecg" viewBox="0 0 200 30" preserveAspectRatio="none"><path id="ecgTrace"></path><path class="cur" id="ecgCur"></path></svg>
+    <p id="hint">drag to rotate</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const params = new URLSearchParams(location.search);
+const hex = (params.get('tint') || 'fb7185').replace(/[^0-9a-f]/gi, '').slice(0, 6).padEnd(6, '0');
+document.documentElement.style.setProperty('--tint', `#${hex}`);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fine = matchMedia('(pointer: fine)').matches;     // touch screens: no dragging, so swipes scroll the page
+document.documentElement.classList.toggle('fine', fine);
+
+const TINT = new THREE.Color(`#${hex}`);
+const BASE = TINT.clone().multiplyScalar(0.55);
+const RIM = TINT.clone().lerp(new THREE.Color(0xffffff), 0.5);
+
+const canvas = document.getElementById('c');
+// without WebGL this throws and the host simply keeps its static poster
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 100);
+// the camera looks a little below the heart, so the heart sits above centre, clear of the poster title
+let targetY = -0.35;
+camera.position.set(0, 0, 6);
+
+let controls = null;
+const turntable = new THREE.Group();                 // touch screens: a slow turn instead of dragging
+scene.add(turntable);
+if (fine) {
+  controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.enableZoom = false;                       // the wheel keeps scrolling the page
+  controls.enablePan = false;
+  controls.autoRotate = !reduce;
+  controls.autoRotateSpeed = 1.1;
+  controls.target.set(0, targetY, 0);
+}
+
+scene.add(new THREE.AmbientLight(0x3a2a40, 0.9));
+
+/* ============================================================ cardiac cycle
+   One beat = 0.95 s (~63 bpm), in the real order:
+   atrial systole -> ventricular systole (ejection) -> diastole (filling).   */
+const BEAT = 0.95;
+const P_ATRIAL = [0.00, 0.18];
+const P_EJECTION = [0.14, 0.46];
+const bump = (ph, a, b) => (ph < a || ph > b) ? 0 : Math.sin((ph - a) / (b - a) * Math.PI);
+
+/* ---------------------------------------------------------------- shader */
+const CLOCK = { value: 0 }, SCAN = { value: reduce ? 0 : 1 };
+function holoMaterial(base) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uBase: { value: new THREE.Color(base) }, uRim: { value: RIM.clone() }, uHot: { value: 0 }, uTime: CLOCK, uScan: SCAN },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying vec3 vN; varying vec3 vV; varying vec3 vW;
+      void main(){
+        vN = normalize(normalMatrix * normal);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vec4 mv = viewMatrix * wp;
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uBase, uRim; uniform float uHot, uTime, uScan;
+      varying vec3 vN; varying vec3 vV; varying vec3 vW;
+      void main(){
+        vec3 n = normalize(vN);
+        float fres = pow(1.0 - abs(dot(n, normalize(vV))), 2.3);
+        float lam = max(dot(n, normalize(vec3(0.4, 0.7, 0.6))), 0.0);
+        float lines = 0.5 + 0.5 * sin(vW.y * 190.0);
+        float raster = mix(1.0, 0.72 + 0.28 * lines, uScan);
+        float sweep = smoothstep(0.075, 0.0, abs(vW.y - sin(uTime * 0.55) * 1.05)) * uScan;
+        vec3 c = uBase * (0.26 + 0.70 * lam) * raster + uRim * fres * 1.55 + uRim * sweep * 0.85 + uBase * uHot * 1.5;
+        float a = 0.15 + 0.55 * fres + 0.30 * sweep + 0.28 * uHot;
+        gl_FragColor = vec4(c, a);
+      }`,
+  });
+}
+
+/* ------------------------------------------------------- structure names
+   Part names that come with the HuBMAP model, shown one at a time. */
+const NICE = {
+  VH_M_heart_left_ventricle: 'LEFT VENTRICLE', VH_M_heart_right_ventricle: 'RIGHT VENTRICLE',
+  VH_M_left_cardiac_atrium: 'LEFT ATRIUM', VH_M_right_cardiac_atrium: 'RIGHT ATRIUM',
+  VH_M_aortic_valve: 'AORTIC VALVE', VH_M_mitral_valve: 'MITRAL VALVE',
+  VH_M_tricuspid_valve: 'TRICUSPID VALVE', VH_M_pulmonary_valve: 'PULMONARY VALVE',
+  VH_M_interventricular_septum: 'SEPTUM',
+};
+const STRUCT_COLOUR = {
+  VH_M_heart_left_ventricle: 0xff6b6b, VH_M_heart_right_ventricle: 0x4dabf7,
+  VH_M_left_cardiac_atrium: 0xffa94d, VH_M_right_cardiac_atrium: 0x63e6be,
+  VH_M_aortic_valve: 0xf783ac, VH_M_mitral_valve: 0xffd43b,
+  VH_M_tricuspid_valve: 0x9775fa, VH_M_pulmonary_valve: 0x74c0fc,
+  VH_M_interventricular_septum: 0xa9e34b,
+};
+const targets = [];
+const pumps = [];
+let meshes = [];
+
+function pumpPivot(mesh, kind, amp) {
+  mesh.updateMatrix();
+  mesh.geometry.computeBoundingBox();
+  const c = mesh.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(mesh.matrix);
+  const g = new THREE.Group();
+  g.position.copy(c);
+  mesh.parent.add(g);
+  g.add(mesh);
+  mesh.position.sub(c);
+  pumps.push({ group: g, kind, amp });
+}
+function ring(r, op) {
+  const pts = [];
+  for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; pts.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return new THREE.Line(g, new THREE.LineBasicMaterial({ color: TINT, transparent: true, opacity: op }));
+}
+
+/* ----------------------------------------------------------------- model */
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('assets/models/heart.glb', (gltf) => {
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const byName = Object.fromEntries(meshes.map((m) => [m.name, m]));
+  const centreOf = (m) => new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+
+  // stand it on its anatomical long axis: valve plane (base) -> apex
+  const base = new THREE.Vector3(); let nb = 0;
+  for (const n of ['VH_M_aortic_valve', 'VH_M_pulmonary_valve', 'VH_M_mitral_valve', 'VH_M_tricuspid_valve'])
+    if (byName[n]) { base.add(centreOf(byName[n])); nb++; }
+  base.divideScalar(nb || 1);
+  const lv = byName.VH_M_heart_left_ventricle;
+  const apex = new THREE.Vector3(); let best = -1;
+  if (lv) {
+    const pos = lv.geometry.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(lv.matrixWorld);
+      const d = v.distanceTo(base); if (d > best) { best = d; apex.copy(v); }
+    }
+  }
+  const axis = apex.clone().sub(base).normalize();
+  const pivot = new THREE.Group(), spin = new THREE.Group();
+  spin.quaternion.setFromUnitVectors(axis, new THREE.Vector3(0, -1, 0));
+  spin.add(root); pivot.add(spin); turntable.add(pivot);
+  pivot.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(spin);
+  spin.position.sub(box.getCenter(new THREE.Vector3()));
+  pivot.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(spin);
+  const size = box.getSize(new THREE.Vector3());
+  pivot.scale.setScalar(2.2 / Math.max(size.x, size.y, size.z));
+  pivot.updateMatrixWorld(true);
+
+  for (const m of meshes) {
+    m.userData.holo = holoMaterial(BASE);
+    m.userData.lit = holoMaterial(STRUCT_COLOUR[m.name] ?? BASE);
+    m.material = m.userData.holo;
+  }
+  // label anchors, captured before the pump pivots re-parent the meshes
+  for (const m of meshes) {
+    const name = NICE[m.name]; if (!name) continue;
+    targets.push({ mesh: m, name, anchor: m.worldToLocal(centreOf(m)) });
+  }
+  for (const m of meshes) {
+    if (/ventricle|septum|papillary/.test(m.name)) pumpPivot(m, 'ventricle', 0.085);
+    else if (/atrium/.test(m.name)) pumpPivot(m, 'atrium', 0.075);
+  }
+  // holographic plinth under the heart
+  const b2 = new THREE.Box3().setFromObject(pivot);
+  const sz = b2.getSize(new THREE.Vector3());
+  const floorY = b2.min.y - 0.2, rad = Math.max(sz.x, sz.z) * 0.62;
+  for (const [k, op] of [[1.0, 0.32], [0.74, 0.18], [0.5, 0.1]]) { const r = ring(rad * k, op); r.position.y = floorY; turntable.add(r); }
+
+  resize();
+  render(0);
+  parent.postMessage({ type: 'heart-ready' }, '*');
+  if (playing) start();
+}, undefined, () => { /* the host keeps its static poster */ });
+
+/* -------------------------------------------------- one structure at a time */
+const lbl = document.getElementById('lbl');
+const leaderPath = document.getElementById('leaderPath');
+const leaderDot = document.getElementById('leaderDot');
+const proj = new THREE.Vector3();
+let cur = -1, tNext = 0;
+function stepTour(t) {
+  if (t < tNext || !targets.length) return;
+  tNext = t + 1.6;
+  if (cur >= 0) { targets[cur].mesh.material = targets[cur].mesh.userData.holo; targets[cur].mesh.material.uniforms.uHot.value = 0; }
+  cur = (cur + 1) % targets.length;
+  const m = targets[cur].mesh;
+  m.material = m.userData.lit;
+  m.material.uniforms.uHot.value = 0.45;
+  lbl.textContent = targets[cur].name;
+}
+function placeLabel(w, h) {
+  if (cur < 0) return;
+  const tg = targets[cur];
+  proj.copy(tg.anchor).applyMatrix4(tg.mesh.matrixWorld).project(camera);
+  if (proj.z > 1) { lbl.classList.remove('on'); leaderPath.setAttribute('d', ''); leaderDot.setAttribute('r', '0'); return; }
+  const x = (proj.x * 0.5 + 0.5) * w, y = (-proj.y * 0.5 + 0.5) * h;
+  const lw = lbl.offsetWidth;
+  let right = x > w * 0.5;
+  let lx = right ? x + 26 : x - 26;
+  if (right && lx + lw > w - 6) right = false, lx = x - 26;
+  if (!right && lx - lw < 6) right = true, lx = x + 26;
+  lbl.style.transform = `translate(${(right ? lx : lx - lw).toFixed(1)}px, ${(y - 9).toFixed(1)}px)`;
+  lbl.classList.add('on');
+  leaderPath.setAttribute('d', `M${x.toFixed(1)} ${y.toFixed(1)}L${lx.toFixed(1)} ${y.toFixed(1)}`);
+  leaderDot.setAttribute('cx', x.toFixed(1)); leaderDot.setAttribute('cy', y.toFixed(1)); leaderDot.setAttribute('r', '2.2');
+}
+
+/* ------------------------------------------------------------------- ECG */
+const ecgCur = document.getElementById('ecgCur');
+const phaseEl = document.getElementById('phase');
+(function drawEcg() {
+  let d = 'M0 20';
+  for (let b = 0; b < 2; b++) {
+    const x = b * 100;
+    d += `L${x + 8} 20 Q${x + 12} 14 ${x + 16} 20 L${x + 26} 20 L${x + 29} 23 L${x + 33} 5 L${x + 37} 26 L${x + 41} 20 L${x + 50} 20 Q${x + 58} 12 ${x + 66} 20 L${x + 100} 20`;
+  }
+  document.getElementById('ecgTrace').setAttribute('d', d);
+})();
+document.getElementById('bpm').textContent = Math.round(60 / BEAT);
+
+/* --------------------------------------------------------------- framing */
+let cw = 1, ch = 1;
+function resize() {
+  cw = Math.max(1, innerWidth); ch = Math.max(1, innerHeight);
+  renderer.setSize(cw, ch, false);
+  camera.aspect = cw / ch;
+  // keep the whole heart in view on narrow (portrait) frames, centred at 40% of the height
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const d = Math.max(5.2, 1.35 / (tanHalf * camera.aspect));
+  targetY = -0.2 * tanHalf * d;
+  if (controls) {
+    const dir = camera.position.clone().sub(controls.target);
+    if (dir.lengthSq() < 1e-6) dir.set(0, 0.06, 1);
+    controls.target.set(0, targetY, 0);
+    camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(d));
+  } else {
+    camera.position.set(0, targetY + 0.3, d);
+    camera.lookAt(0, targetY, 0);
+  }
+  camera.updateProjectionMatrix();
+  document.getElementById('leader').setAttribute('viewBox', `0 0 ${cw} ${ch}`);
+}
+addEventListener('resize', () => { resize(); if (!running && meshes.length) render(clockT); });
+
+/* ------------------------------------------------------------------ loop */
+let playing = true, running = false, raf = 0, clockT = 0, last = 0;
+function render(t) {
+  CLOCK.value = t;
+  const ph = (t % BEAT) / BEAT;
+  const atrial = reduce ? 0 : bump(ph, P_ATRIAL[0], P_ATRIAL[1]);
+  const vent = reduce ? 0 : bump(ph, P_EJECTION[0], P_EJECTION[1]);
+  for (const p of pumps) p.group.scale.setScalar(1 - p.amp * (p.kind === 'atrium' ? atrial : vent));
+  phaseEl.textContent = (ph >= P_EJECTION[0] && ph <= P_EJECTION[1]) ? 'systole' : 'diastole';
+  ecgCur.setAttribute('d', `M${(ph * 100).toFixed(1)} 2V28`);
+  stepTour(t);
+  if (controls) controls.update(); else if (!reduce) turntable.rotation.y = t * 0.3;
+  renderer.render(scene, camera);
+  placeLabel(cw, ch);
+}
+function frame(now) {
+  raf = requestAnimationFrame(frame);
+  clockT += Math.min(0.1, Math.max(0, (now - last) / 1000));
+  last = now;
+  render(clockT);
+}
+function start() {
+  if (running || !meshes.length || document.hidden) return;
+  running = true; last = performance.now();
+  raf = requestAnimationFrame(frame);
+}
+function stop() { running = false; cancelAnimationFrame(raf); }
+
+// the host page tells it when it is on screen
+addEventListener('message', (e) => {
+  if (e.source !== parent || !e.data) return;
+  if (e.data.type === 'play') { playing = true; start(); }
+  if (e.data.type === 'pause') { playing = false; stop(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (playing) start(); });
+</script>
+</body>
+</html>
