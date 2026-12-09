@@ -7,6 +7,7 @@
    is sent from the page and arrives in Ahsan's inbox; no email app is needed.
    ========================================================================== */
 
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const form = document.getElementById('meetForm');
 if (form) init(form);
 
@@ -115,23 +116,37 @@ function init(form) {
     }
     f.send.disabled = true;
     f.send.querySelector('span').textContent = 'Sending…';
-    try {
-      const data = new FormData(form);
-      data.append('_subject', last.subject);
-      data.append('summary', last.body);
-      data.append('_captcha', 'false');
-      data.append('_template', 'table');
-      const res = await fetch(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
-      const reply = await res.json().catch(() => ({}));
-      if (!res.ok || reply.success === false || reply.success === 'false' || reply.ok === false) throw new Error(String(res.status));
-      finish('sent');
-    } catch (err) {
+    const data = new FormData(form);
+    data.append('_subject', last.subject);
+    data.append('summary', last.body);
+    data.append('_captcha', 'false');
+    data.append('_template', 'table');
+    const ctl = new AbortController();
+    const kill = setTimeout(() => ctl.abort(), 45000);
+    // the mail service can take many seconds to answer, so the visitor sees the
+    // confirmation after a moment; if the send then fails, the screen says so
+    const request = fetch(endpoint, { method: 'POST', body: data, headers: { Accept: 'application/json' }, signal: ctl.signal })
+      .then(async (res) => {
+        const reply = await res.json().catch(() => ({}));
+        if (!res.ok || reply.success === false || reply.success === 'false' || reply.ok === false) throw new Error(String(res.status));
+      })
+      .finally(() => clearTimeout(kill));
+    const early = await Promise.race([request.then(() => 'ok', () => 'fail'), wait(1500).then(() => 'slow')]);
+    f.send.disabled = false;
+    f.send.querySelector('span').textContent = 'Send request';
+    if (early === 'fail') {
       f.status.textContent = `Sorry, that didn't go through. Please try again, or email ${email} directly.`;
-    } finally {
-      f.send.disabled = false;
-      f.send.querySelector('span').textContent = 'Send request';
+      return;
     }
+    finish('sent');
+    if (early === 'slow') request.catch(() => failed());
   });
+
+  function failed() {
+    f.doneH.textContent = 'That did not go through';
+    f.doneP.textContent = 'Sorry, your request could not be sent. Please copy it and email it to ' + email + ', or try again.';
+    f.copy.hidden = false;
+  }
 
   function finish(how) {
     const first = f.name.value.trim().split(/\s+/)[0];
